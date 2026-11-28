@@ -2,7 +2,7 @@
 # Install a pinned release of cass (coding_agent_session_search) into ~/.local/bin.
 #
 #   ./cass/install.sh                 # install the pinned version
-#   CASS_VERSION=0.10.0 ./cass/install.sh
+#   CASS_VERSION=0.11.0 ./cass/install.sh
 #   CASS_BIN_DIR=/some/dir ./cass/install.sh
 #   ./cass/install.sh --force         # reinstall even if the installed version is >= the pinned one
 #
@@ -13,7 +13,7 @@
 # Leaves a newer installed version alone unless --force is given.
 set -euo pipefail
 
-VERSION="${CASS_VERSION:-0.10.0}"
+VERSION="${CASS_VERSION:-0.11.0}"
 BIN_DIR="${CASS_BIN_DIR:-$HOME/.local/bin}"
 REPO="Dicklesworthstone/coding_agent_session_search"
 FORCE=0
