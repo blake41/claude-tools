@@ -271,10 +271,15 @@ async function spawnDaemon(opts?: {
   env?: Record<string, string>;
   /** Wait for the daemon to be ready (default: true) */
   waitReady?: boolean;
+  /** Pid to leave in ab-server.pid before the daemon starts (simulates a stale lockfile) */
+  lockfilePid?: number;
 }): Promise<DaemonHandle> {
   const homeDir = fs.mkdtempSync(path.join(os.tmpdir(), "ab-test-"));
   const abDir = path.join(homeDir, ".agent-browser");
   fs.mkdirSync(abDir, { recursive: true });
+  if (opts?.lockfilePid !== undefined) {
+    fs.writeFileSync(path.join(abDir, "ab-server.pid"), String(opts.lockfilePid));
+  }
 
   const socketPath = path.join(abDir, "ab-server.sock");
   const pidPath = path.join(abDir, "ab-server.pid");
@@ -486,6 +491,27 @@ describe("daemon integration", () => {
       }
     },
     60_000,
+  );
+
+  test(
+    "daemon starts when the lockfile names a live process that is not an ab daemon (pid reuse)",
+    async () => {
+      if (!CHROME_AVAILABLE) {
+        console.log("SKIP: Chrome not available");
+        return;
+      }
+
+      // The test runner is alive but is not running daemon.ts, like Finder after a reboot.
+      const daemon = await spawnDaemon({ lockfilePid: process.pid });
+      try {
+        const health = await rpc(daemon.socketPath, "GET", "/health");
+        expect(health.status).toBe(200);
+        expect(fs.readFileSync(daemon.pidPath, "utf-8").trim()).toBe(String(daemon.proc.pid));
+      } finally {
+        await daemon.cleanup();
+      }
+    },
+    30_000,
   );
 
   test(

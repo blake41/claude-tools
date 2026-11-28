@@ -17,6 +17,7 @@ import { startServer, type AbServer } from "./server";
 import * as supervisor from "./chrome-supervisor";
 import { Logger, getRecentLogs } from "./logger";
 import { CONFIG_ERROR, SOCKET_PATH } from "./config";
+import { pidIsAbDaemon } from "./lock-owner";
 
 const log = new Logger({ component: "daemon" });
 
@@ -55,10 +56,17 @@ function claimLockfile(): boolean {
         const raw = fs.readFileSync(LOCK_PATH, "utf-8").trim();
         const pid = parseInt(raw, 10);
         if (!Number.isNaN(pid)) {
+          let alive = false;
           try {
             process.kill(pid, 0);
-            return false; // PID alive — another daemon owns it
+            alive = true;
           } catch { /* PID dead — fall through to remove */ }
+          if (alive) {
+            // Alive is not enough: after a reboot the pid can belong to any process.
+            // null = process table unreadable, so keep the lock rather than risk two daemons.
+            if (pidIsAbDaemon(pid) !== false) return false;
+            log.warn("Lockfile pid is alive but is not an ab daemon (pid reuse) — treating it as stale", { pid });
+          }
         }
       } catch { /* unreadable — fall through to remove */ }
 
