@@ -66,7 +66,7 @@ function cco-permissions
     # Ensure browser is ready before entering sandbox
     if command -q ab
         __cco_trace $session_id ab-ensure-start
-        if not __cco_ab_ensure_wait
+        if not __cco_ab_ensure_wait $session_id
             echo "Browser not ready. Starting claude without it. Run 'ab heal' to recover." >&2
         end
         __cco_trace $session_id ab-ensure-done
@@ -211,14 +211,39 @@ end
 # prompt-submit (hooks in ~/.claude/settings.json).
 # At boot, cmux restores tabs before the ab-server launchd job is serving.
 # Retry `ab ensure` until it answers or CCO_AB_WAIT_SECS (default 60) passes.
-function __cco_ab_ensure_wait
+# Extra trace points: ab-ensure-fail (first failed attempt, with its exit code and last
+# line of output), ab-ensure-ok (attempt count), ab-ensure-timeout (attempt count, last
+# error, launchd state of com.clay.ab-server, and the pid in ab-server.pid with its
+# command name — a pid file left over from before a reboot can point at an unrelated
+# process, which makes the daemon refuse to start).
+function __cco_ab_ensure_wait --argument-names session_id
     set -l budget 60
     set -q CCO_AB_WAIT_SECS; and set budget $CCO_AB_WAIT_SECS
     set -l deadline (math (date +%s) + $budget)
     set -l announced false
+    set -l attempts 0
+    set -l last_err ""
     while true
-        ab ensure 2>/dev/null; and return 0
-        test (date +%s) -ge $deadline; and return 1
+        set attempts (math $attempts + 1)
+        set -l out (ab ensure 2>&1)
+        set -l rc $status
+        if test $rc -eq 0
+            __cco_trace $session_id ab-ensure-ok "attempts=$attempts"
+            return 0
+        end
+        set last_err (string replace -ra '\e\[[0-9;]*m' '' -- $out[-1] | string trim)
+        test $attempts -eq 1; and __cco_trace $session_id ab-ensure-fail "rc=$rc err=$last_err"
+        if test (date +%s) -ge $deadline
+            set -l lstate (launchctl print gui/(id -u)/com.clay.ab-server 2>&1 | string match -r '^\t(?:state|runs|last exit code) = .*' | string trim | string join ',')
+            set -l pidfile $HOME/.agent-browser/ab-server.pid
+            set -l pid_info none
+            if test -f $pidfile
+                set -l p (string trim < $pidfile)
+                set pid_info "pid=$p comm="(ps -p $p -o comm= 2>/dev/null | string trim)
+            end
+            __cco_trace $session_id ab-ensure-timeout "attempts=$attempts err=$last_err launchd=[$lstate] pidfile=[$pid_info]"
+            return 1
+        end
         if not $announced
             echo "Waiting for ab-server (up to "$budget"s)..." >&2
             set announced true
