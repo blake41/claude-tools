@@ -2,7 +2,7 @@
 
 [cass](https://github.com/Dicklesworthstone/coding_agent_session_search) (coding_agent_session_search) is a
 third-party CLI and TUI that indexes and searches the session histories of coding agents (Claude Code, Codex,
-and others). Shipyard's `cass` skill and the eval playbook use it to find past sessions. It replaced the session-explorer server.
+and others). Shipyard's `cass` skill and the eval playbook use it to find past sessions. It replaced the `/recall` skill. The session-explorer app is kept and is separate from this.
 
 This folder holds only the installer and these notes. It does **not** vendor the cass source: cass ships
 prebuilt release binaries, and a full clone is hundreds of MB of Rust build output plus history.
